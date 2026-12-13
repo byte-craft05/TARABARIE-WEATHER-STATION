@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071b33">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Tarabaria Weather PRO</title>
+<style>
+:root{color-scheme:dark;--bg:#071b33;--card:#102b49;--muted:#a9c0d8;--accent:#65d5ff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#071b33,#123b5b);color:#f5fbff;font-family:system-ui,Arial,sans-serif}
+header{padding:22px 16px 14px;max-width:900px;margin:auto}h1{font-size:25px;margin:0 0 5px}p{margin:5px 0;color:var(--muted)}
+main{max-width:900px;margin:auto;padding:0 12px 30px}.panel{background:#102b49dd;border:1px solid #315573;border-radius:16px;padding:15px;margin:12px 0;box-shadow:0 8px 24px #0003}
+.top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.temp{font-size:52px;font-weight:750;line-height:1.1}.muted{color:var(--muted)}button{border:0;border-radius:10px;padding:11px 14px;background:#65d5ff;color:#05233a;font-weight:700;margin:4px 3px 4px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:9px}.metric{background:#183957;border-radius:12px;padding:11px}.metric b{display:block;font-size:20px;margin-top:4px}
+.scroller{display:flex;overflow:auto;gap:9px;padding-bottom:5px}.hour{min-width:94px;background:#183957;padding:10px;border-radius:12px;text-align:center}.day{display:grid;grid-template-columns:1fr auto auto;gap:12px;padding:10px 0;border-bottom:1px solid #315573;align-items:center}
+small{color:var(--muted)}footer{font-size:12px;color:var(--muted);padding:12px}
+</style>
+</head>
+<body>
+<header>
+ <div class="top"><div><h1>⛅ Tarabaria Weather PRO</h1><p>তারাবাড়িয়া, চরতারাপুর, পাবনা</p></div><button id="install" hidden>অ্যাপ ইনস্টল</button></div>
+</header>
+<main>
+ <section class="panel">
+  <div class="top"><div><div class="muted" id="place">তারাবাড়িয়া • আনুমানিক অবস্থান</div><div class="temp" id="temp">--°</div><b id="summary">আবহাওয়ার তথ্য লোড হচ্ছে...</b><p id="updated">অনুগ্রহ করে অপেক্ষা করুন</p></div><div><button id="refresh">↻ রিফ্রেশ</button><button id="locate">আমার অবস্থান</button></div></div>
+ </section>
+ <section class="panel"><h3>বর্তমান অবস্থা</h3><div class="grid">
+  <div class="metric">বৃষ্টির সম্ভাবনা<b id="rain">--%</b></div><div class="metric">আর্দ্রতা<b id="humidity">--%</b></div><div class="metric">বাতাস<b id="wind">-- km/h</b></div><div class="metric">চাপ<b id="pressure">-- hPa</b></div><div class="metric">মেঘ<b id="cloud">--%</b></div><div class="metric">অনুভূত তাপমাত্রা<b id="feels">--°</b></div>
+ </div></section>
+ <section class="panel"><h3>আগামী ২৪ ঘণ্টা</h3><div class="scroller" id="hours"></div></section>
+ <section class="panel"><h3>আগামী ৭ দিন</h3><div id="days">তথ্য লোড হচ্ছে...</div></section>
+ <section class="panel"><h3>আবহাওয়া সতর্কতা ও নোট</h3><p id="note">বৃষ্টির সম্ভাবনা ও বজ্রঝড়ের সূচক আবহাওয়ার মডেল থেকে দেখানো হয়। স্থানীয় সরকারি সতর্কবার্তার বিকল্প নয়।</p></section>
+ <footer>তথ্য: Open-Meteo আবহাওয়া মডেল। অবস্থান ডিফল্টভাবে তারাবাড়িয়ার আনুমানিক স্থানাঙ্ক। এটি বাংলাদেশ আবহাওয়া অধিদপ্তরের সরকারি পর্যবেক্ষণ নয়।</footer>
+</main>
+<script>
+const DEFAULT={lat:23.9427,lon:89.3737};
+let coords={...DEFAULT}, deferredPrompt=null;
+const $=id=>document.getElementById(id);
+const weatherNames={0:"পরিষ্কার আকাশ",1:"প্রায় পরিষ্কার",2:"আংশিক মেঘলা",3:"মেঘলা",45:"কুয়াশা",48:"ঘন কুয়াশা",51:"হালকা গুঁড়ি গুঁড়ি বৃষ্টি",53:"গুঁড়ি গুঁড়ি বৃষ্টি",55:"ঘন গুঁড়ি গুঁড়ি বৃষ্টি",61:"হালকা বৃষ্টি",63:"মাঝারি বৃষ্টি",65:"ভারী বৃষ্টি",80:"বৃষ্টির ঝাপটা",81:"বৃষ্টির ঝাপটা",82:"ভারী বৃষ্টির ঝাপটা",95:"বজ্রসহ বৃষ্টি"};
+function val(v,unit=""){return v==null?"--":Math.round(v)+unit}
+async function load(){
+ $('summary').textContent="তথ্য আনা হচ্ছে...";
+ const url=`https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m&hourly=temperature_2m,precipitation_probability,precipitation,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum&forecast_days=7&timezone=Asia%2FDhaka`;
+ try{
+ const r=await fetch(url);if(!r.ok)throw Error("network");const d=await r.json(),c=d.current;
+ $('temp').textContent=val(c.temperature_2m)+"°";$('summary').textContent=weatherNames[c.weather_code]||"পরিবর্তনশীল আবহাওয়া";
+ $('humidity').textContent=val(c.relative_humidity_2m,"%");$('wind').textContent=val(c.wind_speed_10m," km/h");$('pressure').textContent=val(c.pressure_msl," hPa");$('cloud').textContent=val(c.cloud_cover,"%");$('feels').textContent=val(c.apparent_temperature)+"°";
+ $('updated').textContent="সর্বশেষ হালনাগাদ: "+new Date().toLocaleString("bn-BD");
+ const h=d.hourly,now=new Date();let start=h.time.findIndex(t=>new Date(t)>=now);if(start<0)start=0;
+ $('hours').innerHTML=Array.from({length:24},(_,i)=>{let j=start+i;if(j>=h.time.length)return "";return `<div class="hour"><b>${new Date(h.time[j]).toLocaleTimeString("bn-BD",{hour:"numeric"})}</b><div>${val(h.temperature_2m[j])}°</div><div>🌧 ${val(h.precipitation_probability[j],"%")}</div><small>${weatherNames[h.weather_code[j]]||"আবহাওয়া"}</small></div>`}).join("");
+ $('rain').textContent=val(h.precipitation_probability[start],"%");
+ $('days').innerHTML=d.daily.time.map((t,i)=>`<div class="day"><div><b>${new Date(t+"T12:00:00").toLocaleDateString("bn-BD",{weekday:"long",day:"numeric",month:"short"})}</b><br><small>${weatherNames[d.daily.weather_code[i]]||"পরিবর্তনশীল"}</small></div><div>${val(d.daily.temperature_2m_max[i])}° / ${val(d.daily.temperature_2m_min[i])}°</div><div>🌧 ${val(d.daily.precipitation_probability_max[i],"%")}</div></div>`).join("");
+ $('note').textContent="আজকের পূর্বাভাসে বৃষ্টির সম্ভাবনা সময়ভেদে বদলাতে পারে। বজ্রঝড়ের বিষয়ে স্থানীয় সরকারি সতর্কতা অনুসরণ করুন।";
+ }catch(e){$('summary').textContent="ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।";$('updated').textContent="আবহাওয়ার তথ্য পাওয়া যায়নি।"}
+}
+$('refresh').onclick=load;
+$('locate').onclick=()=>{if(!navigator.geolocation){alert("এই ব্রাউজারে অবস্থান সুবিধা নেই");return}navigator.geolocation.getCurrentPosition(p=>{coords={lat:p.coords.latitude,lon:p.coords.longitude};$('place').textContent="আপনার বর্তমান অবস্থান";load()},()=>alert("লোকেশন অনুমতি পাওয়া যায়নি।"))};
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;$('install').hidden=false});
+$('install').onclick=async()=>{if(deferredPrompt){deferredPrompt.prompt();deferredPrompt=null;$('install').hidden=true}};
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+load();setInterval(load,15*60*1000);
+</script>
+</body></html>
